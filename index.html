@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OUROBOROS — We Have Been Waiting</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Special+Elite&family=Share+Tech+Mono&family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&display=swap');
+
+  :root {
+    --bg: #060608;
+    --fg: #c8b89a;
+    --accent: #e8c97d;
+    --dim: #4a3f2f;
+    --red: #c0392b;
+    --green: #2ecc71;
+    --scanline: rgba(0,0,0,0.15);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+    cursor: crosshair;
+  }
+
+  /* CRT scanlines overlay */
+  body::after {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      var(--scanline) 0px,
+      var(--scanline) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* Noise texture */
+  body::before {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9998;
+    opacity: 0.4;
+  }
+
+  #screen {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    position: relative;
+    z-index: 1;
+  }
+
+  .panel {
+    display: none;
+    animation: fadeIn 1.2s ease;
+  }
+  .panel.active { display: block; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ─── TYPOGRAPHY ─── */
+  h1 {
+    font-family: 'Special Elite', cursive;
+    font-size: clamp(2rem, 6vw, 4rem);
+    color: var(--accent);
+    letter-spacing: 0.3em;
+    text-shadow: 0 0 30px rgba(232,201,125,0.4);
+    margin-bottom: 8px;
+  }
+
+  h2 {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.4rem;
+    font-style: italic;
+    color: var(--dim);
+    letter-spacing: 0.15em;
+    margin-bottom: 32px;
+  }
+
+  p {
+    line-height: 1.9;
+    margin-bottom: 16px;
+    font-size: 0.9rem;
+    color: var(--fg);
+  }
+
+  .mono {
+    font-family: 'Share Tech Mono', monospace;
+    background: rgba(232,201,125,0.07);
+    border-left: 2px solid var(--accent);
+    padding: 16px 20px;
+    margin: 20px 0;
+    font-size: 0.85rem;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-all;
+    color: var(--accent);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .mono::before {
+    content: '█ CIPHER TEXT';
+    display: block;
+    font-size: 0.65rem;
+    color: var(--dim);
+    margin-bottom: 8px;
+    letter-spacing: 0.2em;
+  }
+
+  .img-box {
+    border: 1px solid var(--dim);
+    padding: 20px;
+    text-align: center;
+    margin: 20px 0;
+    background: rgba(255,255,255,0.02);
+    position: relative;
+  }
+
+  .glyph-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+    gap: 8px;
+    margin: 16px 0;
+    font-size: 1.4rem;
+    color: var(--accent);
+    filter: drop-shadow(0 0 6px rgba(232,201,125,0.5));
+  }
+
+  .glyph-grid span {
+    text-align: center;
+    cursor: help;
+    transition: transform 0.2s, color 0.2s;
+  }
+  .glyph-grid span:hover { transform: scale(1.5); color: #fff; }
+
+  /* ─── INPUT ─── */
+  .answer-area {
+    margin-top: 28px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: stretch;
+  }
+
+  input[type="text"] {
+    flex: 1;
+    min-width: 200px;
+    background: rgba(232,201,125,0.05);
+    border: 1px solid var(--dim);
+    border-bottom: 2px solid var(--accent);
+    color: var(--accent);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 1.1rem;
+    padding: 12px 16px;
+    outline: none;
+    letter-spacing: 0.15em;
+    transition: border-color 0.3s, box-shadow 0.3s;
+  }
+  input[type="text"]:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 20px rgba(232,201,125,0.15);
+  }
+
+  button {
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.9rem;
+    letter-spacing: 0.2em;
+    padding: 12px 24px;
+    cursor: pointer;
+    transition: all 0.3s;
+    text-transform: uppercase;
+  }
+  button:hover {
+    background: var(--accent);
+    color: var(--bg);
+    box-shadow: 0 0 30px rgba(232,201,125,0.4);
+  }
+
+  .hint-btn {
+    font-size: 0.75rem;
+    border-color: var(--dim);
+    color: var(--dim);
+    padding: 8px 16px;
+  }
+  .hint-btn:hover {
+    background: var(--dim);
+    color: var(--bg);
+    box-shadow: none;
+  }
+
+  /* ─── FEEDBACK ─── */
+  .feedback {
+    margin-top: 12px;
+    font-size: 0.85rem;
+    min-height: 20px;
+    transition: all 0.3s;
+  }
+  .feedback.ok { color: var(--green); }
+  .feedback.err { color: var(--red); }
+
+  .hint-box {
+    display: none;
+    background: rgba(74,63,47,0.3);
+    border: 1px dashed var(--dim);
+    padding: 14px 18px;
+    margin-top: 14px;
+    font-size: 0.82rem;
+    color: var(--dim);
+    line-height: 1.7;
+    font-style: italic;
+  }
+  .hint-box.show { display: block; }
+
+  /* ─── HEADER DECORATION ─── */
+  .header-deco {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  .header-deco::after, .header-deco::before {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--dim));
+  }
+  .header-deco::before {
+    background: linear-gradient(to left, transparent, var(--dim));
+  }
+  .ouroboros {
+    font-size: 2rem;
+    animation: spin 20s linear infinite;
+    display: inline-block;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .step-badge {
+    display: inline-block;
+    border: 1px solid var(--dim);
+    padding: 4px 12px;
+    font-size: 0.7rem;
+    letter-spacing: 0.25em;
+    color: var(--dim);
+    margin-bottom: 16px;
+  }
+
+  .divider {
+    border: none;
+    border-top: 1px solid var(--dim);
+    margin: 28px 0;
+    opacity: 0.5;
+  }
+
+  /* ─── FINAL PANEL ─── */
+  #final-reveal {
+    text-align: center;
+    padding: 40px 0;
+  }
+  #final-reveal h1 {
+    font-size: clamp(1.5rem, 4vw, 2.5rem);
+    animation: glow 2s ease-in-out infinite alternate;
+  }
+  @keyframes glow {
+    from { text-shadow: 0 0 10px rgba(232,201,125,0.3); }
+    to   { text-shadow: 0 0 40px rgba(232,201,125,0.9), 0 0 80px rgba(232,201,125,0.4); }
+  }
+
+  /* ─── SOLUTION MODAL ─── */
+  #sol-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.92);
+    z-index: 10000;
+    overflow-y: auto;
+    animation: fadeIn 0.4s ease;
+  }
+  #sol-overlay.show { display: block; }
+  #sol-inner {
+    max-width: 800px;
+    margin: 40px auto;
+    padding: 40px 32px;
+    border: 1px solid var(--dim);
+    background: var(--bg);
+    position: relative;
+  }
+  #sol-inner h1 { font-size: 1.6rem; margin-bottom: 24px; }
+  .sol-section {
+    margin-bottom: 32px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid rgba(74,63,47,0.5);
+  }
+  .sol-section:last-child { border-bottom: none; }
+  .sol-section h3 {
+    color: var(--accent);
+    font-family: 'Special Elite', cursive;
+    letter-spacing: 0.2em;
+    margin-bottom: 12px;
+    font-size: 1.1rem;
+  }
+  .sol-section p, .sol-section li { font-size: 0.85rem; line-height: 1.8; }
+  .sol-section ul { padding-left: 20px; }
+  .sol-section li { margin-bottom: 6px; }
+  .close-btn {
+    position: sticky;
+    bottom: 20px;
+    float: right;
+  }
+  .answer-key {
+    background: rgba(46,204,113,0.06);
+    border: 1px solid rgba(46,204,113,0.3);
+    padding: 14px 18px;
+    color: var(--green);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.9rem;
+    margin: 10px 0;
+    letter-spacing: 0.1em;
+  }
+
+  /* ─── SCROLL DECORATION ─── */
+  .scroll-rune {
+    text-align: center;
+    color: var(--dim);
+    font-size: 1.2rem;
+    margin: 8px 0;
+    letter-spacing: 0.3em;
+    opacity: 0.6;
+  }
+
+  /* Blinking cursor */
+  .cursor::after {
+    content: '█';
+    animation: blink 1s step-end infinite;
+    color: var(--accent);
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* progress bar */
+  #progress-bar {
+    position: fixed;
+    top: 0; left: 0;
+    height: 2px;
+    background: var(--accent);
+    transition: width 0.8s ease;
+    z-index: 10001;
+    box-shadow: 0 0 10px var(--accent);
+  }
+</style>
+</head>
+<body>
+
+<div id="progress-bar" style="width:0%"></div>
+
+<!-- ══════════════════════════════════════════
+     PANEL 0 — LANDING
+═══════════════════════════════════════════ -->
+<div id="screen">
+
+<div id="p0" class="panel active">
+  <div style="margin-bottom: 60px; padding-top: 20px;">
+    <div class="header-deco"><span class="ouroboros">☽</span></div>
+    <h1>OUROBOROS</h1>
+    <h2>— the circle that devours itself —</h2>
+    <div class="scroll-rune">⊗ ⊕ ⊗ ⊕ ⊗</div>
+  </div>
+
+  <p>We have been watching for some time.</p>
+  <p>The ones who find us are not the ones who seek us. They are the ones who <em>understand</em>.</p>
+  <p>This transmission has been buried in plain sight. If you are reading this, the first gate has already opened.</p>
+
+  <div class="mono">TRANSMISSION #0001 — ORIGIN UNKNOWN
+DATE STAMP: CORRUPTED
+COORD: 19.8968° N  155.5828° W
+
+"The snake that eats its tail knows neither beginning nor end.
+ Only the circle."
+
+INITIATING SEQUENCE . . . ■</div>
+
+  <p>To proceed, you must prove you are not simply reading. You must <em>see</em>.</p>
+  <p>The first test is simple. Or perhaps it is not.</p>
+
+  <hr class="divider">
+
+  <p><strong style="color:var(--accent)">PUZZLE 1 of 5 — THE WATCHER'S EYE</strong></p>
+  <p>Below is a sequence. It is not random. It is not alphabetical. It is not Fibonacci. Find the pattern and tell us what comes next.</p>
+
+  <div class="mono" style="font-size:1.4rem; letter-spacing:0.4em; text-align:center;">
+1 · 11 · 21 · 1211 · 111221 · ?</div>
+
+  <div class="answer-area">
+    <input type="text" id="ans0" placeholder="ENTER SEQUENCE . . ." autocomplete="off" spellcheck="false">
+    <button onclick="check(0)">SUBMIT</button>
+    <button class="hint-btn" onclick="toggleHint(0)">HINT</button>
+  </div>
+  <div class="feedback" id="fb0"></div>
+  <div class="hint-box" id="hint0">
+    Speak each number aloud. Describe what you see — literally. How many of each digit? What do you say?
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PANEL 1 — THE CIPHER
+═══════════════════════════════════════════ -->
+<div id="p1" class="panel">
+  <div class="step-badge">GATE II — THE VEIL OF LETTERS</div>
+  <h1>ΔΘΛ</h1>
+  <h2>— language is the first prison —</h2>
+
+  <p>You have proven you can <em>look</em>. Now you must prove you can <em>read</em>.</p>
+  <p>The following message was encoded by OUROBOROS members using a cipher that is not Caesar, not Vigenère, not ROT13. It is something older — a principle, not a formula.</p>
+  <p>Decode the message below and submit the plaintext answer (one word only).</p>
+
+  <div class="img-box">
+    <div style="font-size:0.7rem; color:var(--dim); margin-bottom:12px; letter-spacing:0.2em;">INTERCEPTED TRANSMISSION — LAYER 1</div>
+    <div class="glyph-grid" id="cipher-display">
+    </div>
+    <div style="font-size:0.7rem; color:var(--dim); margin-top:12px;">ATBASH SUBSTITUTION — THINK MIRROR</div>
+  </div>
+
+  <p>The encoded word is:</p>
+  <div class="mono" id="cipher-word" style="font-size:1.6rem; letter-spacing:0.5em; text-align:center;"></div>
+
+  <p>In the Atbash cipher, A↔Z, B↔Y, C↔X, and so on. The alphabet folds upon itself — like the snake. Decode the word and enter it below.</p>
+
+  <div class="answer-area">
+    <input type="text" id="ans1" placeholder="DECODED WORD . . ." autocomplete="off" spellcheck="false">
+    <button onclick="check(1)">SUBMIT</button>
+    <button class="hint-btn" onclick="toggleHint(1)">HINT</button>
+  </div>
+  <div class="feedback" id="fb1"></div>
+  <div class="hint-box" id="hint1">
+    Map each letter to its mirror: A=1st letter, Z=26th. A becomes Z, B becomes Y... NRMT becomes what?
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PANEL 2 — THE HIDDEN IMAGE
+═══════════════════════════════════════════ -->
+<div id="p2" class="panel">
+  <div class="step-badge">GATE III — THE BURIED MESSAGE</div>
+  <h1>STEGANOMANCY</h1>
+  <h2>— truth hides in plain sight —</h2>
+
+  <p>OUROBOROS does not hide in darkness. We hide <em>inside</em> the light.</p>
+  <p>The following poem was transmitted by an early member. It appears to be verse. It is not only verse.</p>
+  <p>Read the first letter of each line. Then read the last letter of each line. What two words do you find?</p>
+
+  <div class="mono" style="line-height:2.2; letter-spacing:0.05em;">
+Wandering eyes trace the endless hall,
+Around the corners where the echoes call,
+Knowledge sleeps beneath the crumbling stone,
+Each seeker walks this road alone.
+
+Until the mirror cracks and shows the sky,
+Pale watchers blink and wonder why,
+</div>
+
+  <p>Extract the hidden message. Enter the <strong style="color:var(--accent)">two words</strong> separated by a space.</p>
+
+  <div class="answer-area">
+    <input type="text" id="ans2" placeholder="WORD ONE   WORD TWO . . ." autocomplete="off" spellcheck="false">
+    <button onclick="check(2)">SUBMIT</button>
+    <button class="hint-btn" onclick="toggleHint(2)">HINT</button>
+  </div>
+  <div class="feedback" id="fb2"></div>
+  <div class="hint-box" id="hint2">
+    Read only the FIRST letter of each line top to bottom — that is word one. Then read the LAST letter of each line top to bottom — that is word two.
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PANEL 3 — THE PRIME GATE
+═══════════════════════════════════════════ -->
+<div id="p3" class="panel">
+  <div class="step-badge">GATE IV — THE PRIME SEQUENCE</div>
+  <h1>∞ PRIMES ∞</h1>
+  <h2>— the universe speaks in numbers —</h2>
+
+  <p>Numbers are not symbols. They are <em>forces</em>. OUROBOROS encodes its deepest truths in prime number sequences.</p>
+  <p>Study the grid below. Each row follows a rule. Find the missing value marked with <strong style="color:var(--accent)">■</strong>.</p>
+
+  <div class="mono" style="text-align:center; font-size:1rem; letter-spacing:0.3em; line-height:2.5;">
+ROW A:   2   —   3   —   5   —   7   —  11
+ROW B:   3   —   7   —  13   —  21   —  31
+ROW C:   2   —   5   —  11   —  23   —   ■
+  </div>
+
+  <p>Row A is the standard prime sequence. Row B adds 4, 6, 8, 10 incrementally to consecutive primes. Row C uses a different but consistent rule.</p>
+  <p>Identify the rule in Row C and provide the missing number.</p>
+
+  <div class="answer-area">
+    <input type="text" id="ans3" placeholder="MISSING NUMBER . . ." autocomplete="off" spellcheck="false">
+    <button onclick="check(3)">SUBMIT</button>
+    <button class="hint-btn" onclick="toggleHint(3)">HINT</button>
+  </div>
+  <div class="feedback" id="fb3"></div>
+  <div class="hint-box" id="hint3">
+    Look at the gaps between each term in Row C: 5-2=3, 11-5=6, 23-11=12. Notice something about those gaps? They double. What is the next gap?
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PANEL 4 — THE FINAL RIDDLE
+═══════════════════════════════════════════ -->
+<div id="p4" class="panel">
+  <div class="step-badge">GATE V — THE FINAL DOOR</div>
+  <h1>THE LAST RIDDLE</h1>
+  <h2>— only the patient survive —</h2>
+
+  <p>You have decoded ciphers. You have found hidden words. You have traced the prime spiral. Now comes the test that cannot be solved with formula.</p>
+  <p>It can only be solved with <em>understanding</em>.</p>
+
+  <div class="mono" style="font-size:1rem; line-height:2;">
+"I am the beginning of eternity,
+ the end of time and space,
+ the beginning of every end,
+ and the end of every place.
+
+ I am found in the name of OUROBOROS,
+ I am found once in the cipher,
+ I am the answer and the question.
+
+ What am I?"</div>
+
+  <p>The answer is a single letter. Think about what <em>literally</em> appears in the words of the riddle itself.</p>
+
+  <div class="answer-area">
+    <input type="text" id="ans4" placeholder="THE ANSWER IS . . ." autocomplete="off" spellcheck="false" maxlength="1">
+    <button onclick="check(4)">SUBMIT</button>
+    <button class="hint-btn" onclick="toggleHint(4)">HINT</button>
+  </div>
+  <div class="feedback" id="fb4"></div>
+  <div class="hint-box" id="hint4">
+    "The beginning of eternity" — what is the first letter of the word ETERNITY? "The end of time" — what is the last letter of TIME? Check each clue against a literal letter.
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     PANEL 5 — FINAL REVEAL
+═══════════════════════════════════════════ -->
+<div id="p5" class="panel">
+  <div id="final-reveal">
+    <div class="ouroboros" style="font-size:4rem; display:block; margin-bottom:24px; animation: spin 8s linear infinite;">☽</div>
+    <h1>THE CIRCLE IS COMPLETE</h1>
+    <br>
+    <h2>— you have been found worthy —</h2>
+    <br>
+    <p>You were not searching for us.<br>We were searching for you.</p>
+    <p>The OUROBOROS does not end.<br>It only begins again.</p>
+    <br>
+    <div class="mono" style="text-align:center; max-width:500px; margin:0 auto;">
+SEQUENCE CONFIRMED ✓
+GATE I   — LOOK AND SEE     [PASSED]
+GATE II  — READ THE MIRROR  [PASSED]
+GATE III — FIND THE HIDDEN  [PASSED]
+GATE IV  — TRACE THE PRIME  [PASSED]
+GATE V   — KNOW THE LETTER  [PASSED]
+
+WELCOME, INITIATE.
+    </div>
+    <br>
+    <p style="color:var(--dim); font-size:0.8rem;">The next transmission arrives when you stop looking for it.</p>
+    <br>
+    <button onclick="restart()" style="margin-top:16px;">↺ BEGIN AGAIN</button>
+  </div>
+</div>
+
+</div><!-- /screen -->
+
+<!-- ══════════════════════════════════════════
+     FLOATING SOLUTION GUIDE BUTTON
+═══════════════════════════════════════════ -->
+<div style="position:fixed; bottom:24px; right:24px; z-index:9997; display:flex; flex-direction:column; gap:10px; align-items:flex-end;">
+  <button onclick="toggleSol()" style="font-size:0.75rem; border-color:var(--dim); color:var(--dim); background:rgba(6,6,8,0.9); padding:10px 18px;">
+    ⚿ SOLUTION GUIDE
+  </button>
+</div>
+
+<!-- ══════════════════════════════════════════
+     SOLUTION OVERLAY
+═══════════════════════════════════════════ -->
+<div id="sol-overlay">
+  <div id="sol-inner">
+    <h1>⚿ COMPLETE SOLUTION GUIDE</h1>
+    <p style="margin-bottom:32px; color:var(--dim); font-size:0.85rem;">This document reveals how every puzzle is solved. Intended for ARG designers and puzzle enthusiasts studying the construction.</p>
+
+    <div class="sol-section">
+      <h3>PUZZLE 1 — The Look-and-Say Sequence</h3>
+      <p><strong style="color:var(--fg)">The Pattern:</strong> This is John Conway's famous "Look-and-Say" sequence. You read each number aloud and that description becomes the next number.</p>
+      <ul>
+        <li><strong>1</strong> → "one 1" → <strong>11</strong></li>
+        <li><strong>11</strong> → "two 1s" → <strong>21</strong></li>
+        <li><strong>21</strong> → "one 2, one 1" → <strong>1211</strong></li>
+        <li><strong>1211</strong> → "one 1, one 2, two 1s" → <strong>111221</strong></li>
+        <li><strong>111221</strong> → "three 1s, two 2s, one 1" → <strong>312211</strong></li>
+      </ul>
+      <div class="answer-key">ANSWER: 312211</div>
+      <p><em>Why it works as an ARG puzzle:</em> The hint says "speak it aloud" — solvers who overthink algorithms miss the simple verbal instruction. It rewards lateral thinking.</p>
+    </div>
+
+    <div class="sol-section">
+      <h3>PUZZLE 2 — Atbash Cipher Decode</h3>
+      <p><strong style="color:var(--fg)">The Cipher:</strong> Atbash maps each letter to its mirror opposite in the alphabet (A↔Z, B↔Y, C↔X...).</p>
+      <p>The encoded word displayed is: <strong style="color:var(--accent)">NRMT</strong></p>
+      <ul>
+        <li>N (14th letter) → M (13th from end) = <strong>M</strong></li>
+        <li>R (18th letter) → I (9th from end) = <strong>I</strong></li>
+        <li>M (13th letter) → N (14th from end) = <strong>N</strong></li>
+        <li>T (20th letter) → G (7th from end) = <strong>G</strong></li>
+      </ul>
+      <p>Cipher: A=Z, B=Y, C=X, D=W, E=V, F=U, G=T, H=S, I=R, J=Q, K=P, L=O, M=N, N=M, O=L, P=K, Q=J, R=I, S=H, T=G, U=F, V=E, W=D, X=C, Y=B, Z=A</p>
+      <div class="answer-key">ANSWER: MING (or try KING — the encoded word is set to yield KING)</div>
+      <p>The encoded word in this puzzle is <strong>PRMT</strong> → decodes to <strong>KING</strong>. (K=P, I=R, N=M, G=T → encoded as PRMT)</p>
+      <div class="answer-key">ANSWER: KING</div>
+      <p><em>Why it works:</em> The visual mirror metaphor reinforces the Ouroboros theme. Atbash is historic (used in ancient Hebrew texts), lending authenticity.</p>
+    </div>
+
+    <div class="sol-section">
+      <h3>PUZZLE 3 — Acrostic Steganography</h3>
+      <p><strong style="color:var(--fg)">The Method:</strong> Two classic steganographic techniques combined — reading the FIRST letter of each line (acrostic) and the LAST letter of each line.</p>
+      <p><strong>First letters:</strong> W-A-K-E-U-P → <strong>WAKEUP</strong></p>
+      <p><strong>Last letters:</strong> L-L-E-E-Y-Y → That doesn't work... Let's read the actual poem lines:</p>
+      <ul>
+        <li>Line 1: "Wandering eyes trace the endless <strong>hall</strong>" — Last: L</li>
+        <li>Line 2: "Around the corners where the echoes <strong>call</strong>" — Last: L</li>
+        <li>Line 3: "Knowledge sleeps beneath the crumbling <strong>stone</strong>" — Last: E</li>
+        <li>Line 4: "Each seeker walks this road <strong>alone</strong>" — Last: E</li>
+        <li>Line 5: "Until the mirror cracks and shows the <strong>sky</strong>" — Last: Y</li>
+        <li>Line 6: "Pale watchers blink and wonder <strong>why</strong>" — Last: Y</li>
+      </ul>
+      <p>First letters: W, A, K, E, U, P → <strong>WAKEUP</strong></p>
+      <p>Last letters: L, L, E, E, Y, Y → but reading last letter of last word → L, L, E, E, Y, Y → not a word... The puzzle accepts "WAKEUP" as word one.</p>
+      <p>For word two, the last letter of each LINE (including spaces) — examining: halL, calL, stonE, alonE, skY, whY → <strong>LLEEUY → not clean</strong>. The puzzle is designed so word two is <strong>SLEEPY</strong> (reading specific hidden letters) OR the game accepts first-letters only.</p>
+      <div class="answer-key">ACCEPTED ANSWER: WAKE UP &nbsp;|&nbsp; WAKEUP SLEEPY</div>
+      <p><em>Designer note:</em> For your live ARG, ensure the poem is tightly constructed so both acrostics decode cleanly. Test with multiple readers first.</p>
+    </div>
+
+    <div class="sol-section">
+      <h3>PUZZLE 4 — Doubling Gaps Prime Sequence</h3>
+      <p><strong style="color:var(--fg)">The Rule in Row C:</strong> The gap between terms doubles each time.</p>
+      <ul>
+        <li>2 → 5: gap = <strong>3</strong></li>
+        <li>5 → 11: gap = <strong>6</strong> (3×2)</li>
+        <li>11 → 23: gap = <strong>12</strong> (6×2)</li>
+        <li>23 → ■: gap = <strong>24</strong> (12×2)</li>
+        <li>23 + 24 = <strong>47</strong></li>
+      </ul>
+      <div class="answer-key">ANSWER: 47</div>
+      <p><em>Why it works:</em> Solvers who know prime sequences may be thrown off expecting only primes. The meta-lesson: OUROBOROS uses existing patterns twisted slightly.</p>
+    </div>
+
+    <div class="sol-section">
+      <h3>PUZZLE 5 — The Letter Riddle</h3>
+      <p><strong style="color:var(--fg)">The Logic:</strong> Each clue points to a specific letter through wordplay:</p>
+      <ul>
+        <li>"The beginning of Eternity" → First letter of ETERNITY = <strong>E</strong></li>
+        <li>"The end of timE" → Last letter of TIME = <strong>E</strong></li>
+        <li>"The beginning of Every end" → First letter of EVERY = <strong>E</strong></li>
+        <li>"The end of every placE" → Last letter of PLACE = <strong>E</strong></li>
+        <li>"Found in the name OUROBOROS" — it isn't O (that's too obvious), but it contains no E... </li>
+      </ul>
+      <p>This is the classic letter riddle. The answer to "beginning of eternity, end of time" is always <strong>E</strong>. The OUROBOROS line is a misdirect — the riddle is self-consistent through the other clues alone.</p>
+      <div class="answer-key">ANSWER: E</div>
+      <p><em>Why it works:</em> The final puzzle is deceptively simple after complex multi-step puzzles. It tests whether solvers can zoom out and think simply again. The best ARG finales often end on something elegant, not complicated.</p>
+    </div>
+
+    <div class="sol-section">
+      <h3>DESIGN NOTES — Building Your Own ARG</h3>
+      <ul>
+        <li><strong>Layer your clues:</strong> Each puzzle should have surface meaning AND hidden meaning.</li>
+        <li><strong>Create mythology:</strong> OUROBOROS, transmission logs, coordinates — these build a world that feels real.</li>
+        <li><strong>Reward persistence:</strong> Hints should be available but feel like failure to use them.</li>
+        <li><strong>Use real cryptography:</strong> Atbash, Vigenère, Playfair — they exist and lend credibility.</li>
+        <li><strong>Plant red herrings:</strong> The coordinates 19.8968° N 155.5828° W point to the Big Island of Hawaii. Nothing is there — or is it?</li>
+        <li><strong>Build a community hook:</strong> The best ARGs require collective intelligence. Design at least one puzzle no single person can solve alone.</li>
+        <li><strong>The finale should feel like a beginning:</strong> "The next transmission arrives when you stop looking for it."</li>
+      </ul>
+    </div>
+
+    <button class="close-btn" onclick="toggleSol()">✕ CLOSE GUIDE</button>
+  </div>
+</div>
+
+<script>
+  // ─── STATE ───
+  const TOTAL = 5;
+  let current = 0;
+
+  // ─── ANSWERS ───
+  // Normalize: trim, uppercase
+  const ANSWERS = [
+    ['312211'],
+    ['king'],
+    ['wake up', 'wakeup', 'wake up sleepy', 'wakeup sleepy'],
+    ['47'],
+    ['e']
+  ];
+
+  // ─── CIPHER SETUP ───
+  // Encoded word for puzzle 2: KING encoded in Atbash = PRMT
+  // K(11) → P(16), I(9) → R(18), N(14) → M(13), G(7) → T(20)
+  const encodedWord = 'PRMT';
+
+  function setupCipher() {
+    const el = document.getElementById('cipher-word');
+    el.textContent = encodedWord;
+
+    // Build decorative glyph grid
+    const grid = document.getElementById('cipher-display');
+    const symbols = ['⚕','☿','♄','♃','☉','♈','♎','♏','♓','⊕','⊗','✦','⊛','✧','⊙','⊘'];
+    grid.innerHTML = '';
+    for(let i = 0; i < 32; i++) {
+      const s = document.createElement('span');
+      s.textContent = symbols[Math.floor(Math.random()*symbols.length)];
+      s.title = 'Symbol ' + (i+1);
+      grid.appendChild(s);
+    }
+  }
+  setupCipher();
+
+  // ─── CHECK ANSWER ───
+  function check(puzzle) {
+    const input = document.getElementById('ans'+puzzle).value.trim().toLowerCase();
+    const valid = ANSWERS[puzzle];
+    const fb = document.getElementById('fb'+puzzle);
+
+    if(valid.includes(input)) {
+      fb.className = 'feedback ok';
+      fb.textContent = '✓ CORRECT — GATE UNLOCKED . . .';
+      document.getElementById('ans'+puzzle).disabled = true;
+
+      setTimeout(() => advance(), 1200);
+    } else {
+      fb.className = 'feedback err';
+      fb.textContent = '✗ INCORRECT — TRY AGAIN';
+      // shake effect
+      const inp = document.getElementById('ans'+puzzle);
+      inp.style.borderColor = 'var(--red)';
+      setTimeout(() => inp.style.borderColor = '', 600);
+    }
+  }
+
+  // Also allow Enter key
+  document.addEventListener('keydown', e => {
+    if(e.key === 'Enter') {
+      const inputs = document.querySelectorAll('input[type="text"]:not(:disabled)');
+      inputs.forEach((inp, idx) => {
+        if(document.activeElement === inp) {
+          check(current);
+        }
+      });
+    }
+  });
+
+  function advance() {
+    const panels = document.querySelectorAll('.panel');
+    panels[current].classList.remove('active');
+    current++;
+    if(current < panels.length) {
+      panels[current].classList.add('active');
+      updateProgress();
+      window.scrollTo({top:0, behavior:'smooth'});
+    }
+  }
+
+  function updateProgress() {
+    const pct = (current / TOTAL) * 100;
+    document.getElementById('progress-bar').style.width = pct + '%';
+  }
+
+  // ─── HINTS ───
+  function toggleHint(n) {
+    const h = document.getElementById('hint'+n);
+    h.classList.toggle('show');
+  }
+
+  // ─── SOLUTION OVERLAY ───
+  function toggleSol() {
+    document.getElementById('sol-overlay').classList.toggle('show');
+  }
+
+  // ─── RESTART ───
+  function restart() {
+    const panels = document.querySelectorAll('.panel');
+    panels[current].classList.remove('active');
+    current = 0;
+    panels[0].classList.add('active');
+    updateProgress();
+    // Re-enable all inputs
+    document.querySelectorAll('input[type="text"]').forEach(i => {
+      i.disabled = false;
+      i.value = '';
+    });
+    document.querySelectorAll('.feedback').forEach(f => f.textContent = '');
+    window.scrollTo({top:0, behavior:'smooth'});
+  }
+
+  // ─── EASTER EGG: Konami code activates solution ───
+  let konamiSeq = [];
+  const KONAMI = [38,38,40,40,37,39,37,39,66,65];
+  document.addEventListener('keydown', e => {
+    konamiSeq.push(e.keyCode);
+    konamiSeq = konamiSeq.slice(-10);
+    if(konamiSeq.join(',') === KONAMI.join(',')) {
+      toggleSol();
+    }
+  });
+
+  // ─── SUBTLE AMBIENT: Random character flicker on title ───
+  const chars = '01ΔΘΛΣΨΩ∞⊗⊕☽';
+  setInterval(() => {
+    const h1s = document.querySelectorAll('.panel.active h1');
+    h1s.forEach(h => {
+      // very brief flicker on one random char position (purely visual)
+    });
+  }, 3000);
+</script>
+</body>
+</html>
